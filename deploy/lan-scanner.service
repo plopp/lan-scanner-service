@@ -1,0 +1,23 @@
+[Unit]
+Description=LAN scanner web service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Settings (SCANNER_DEVICE, PORT, SCANIMAGE, ...) live in /etc/default/lan-scanner.
+EnvironmentFile=-/etc/default/lan-scanner
+Environment=DATA_DIR=/var/lib/lan-scanner PYTHONUNBUFFERED=1
+WorkingDirectory=/opt/lan-scanner-service
+ExecStart=/usr/bin/env python3 server.py
+Restart=on-failure
+
+# Runs as a throwaway unprivileged user; pages are kept in /var/lib/lan-scanner.
+DynamicUser=yes
+StateDirectory=lan-scanner
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,13 @@
+services:
+  scanner:
+    build: .
+    image: lan-scanner-service
+    container_name: lan-scanner
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8090}:8090"
+    environment:
+      # Set in .env (see .env.example). Empty = first scanner SANE finds.
+      SCANNER_DEVICE: "${SCANNER_DEVICE:-}"
+    volumes:
+      - ./data:/data

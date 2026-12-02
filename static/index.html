@@ -1,0 +1,607 @@
+<!doctype html>
+<!-- lan-scanner-service · MIT License · icons adapted from Lucide (ISC), see THIRD_PARTY_NOTICES.md -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LAN Scanner</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+:root {
+  --bg: #f4f3ef; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a65; --line: #e2e0d9;
+  --accent: #1f6feb; --accent-ink: #fff; --danger: #c93c37; --ok: #2f9e44; --warn: #d9822b;
+  --glass: #ecebe6; --shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 14px rgba(0,0,0,.05);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141413; --panel: #1e1e1c; --ink: #ecebe6; --muted: #9a9890; --line: #33322f;
+    --accent: #4d8eff; --accent-ink: #fff; --danger: #f0605a; --ok: #51cf66; --warn: #ffa94d;
+    --glass: #2a2a27; --shadow: 0 1px 2px rgba(0,0,0,.3); color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141413; --panel: #1e1e1c; --ink: #ecebe6; --muted: #9a9890; --line: #33322f;
+  --accent: #4d8eff; --accent-ink: #fff; --danger: #f0605a; --ok: #51cf66; --warn: #ffa94d;
+  --glass: #2a2a27; --shadow: 0 1px 2px rgba(0,0,0,.3); color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink);
+  font: 14px/1.45 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+header {
+  display: flex; align-items: center; gap: 12px; padding: 14px 20px;
+  border-bottom: 1px solid var(--line); background: var(--panel);
+}
+header h1 { font-size: 16px; margin: 0; font-weight: 650; letter-spacing: -.01em; }
+.status { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+.dot.ok { background: var(--ok); }
+.dot.busy { background: var(--warn); animation: pulse 1s infinite alternate; }
+.dot.bad { background: var(--danger); }
+@keyframes pulse { to { opacity: .35; } }
+
+main {
+  display: grid; grid-template-columns: minmax(280px, 340px) 1fr; gap: 20px;
+  padding: 20px; max-width: 1500px; margin: 0 auto; align-items: start;
+}
+@media (max-width: 760px) { main { grid-template-columns: 1fr; padding: 16px; } }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+aside.panel { padding: 16px; position: sticky; top: 16px; }
+@media (max-width: 760px) { aside.panel { position: static; } }
+
+.glass {
+  position: relative; aspect-ratio: 216 / 297; background: var(--glass); border-radius: 8px;
+  overflow: hidden; touch-action: none; cursor: crosshair; user-select: none;
+}
+.glass img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; display: none; }
+.glass.has img { display: block; }
+.glass .empty {
+  position: absolute; inset: 0; display: grid; place-items: center; text-align: center;
+  color: var(--muted); padding: 20px; font-size: 13px;
+}
+.glass.has .empty { display: none; }
+.sel {
+  position: absolute; border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: 0 0 0 9999px rgba(0,0,0,.28); display: none; pointer-events: none;
+}
+/* Scan line: positioned from real progress reported by the server (see tickScan). */
+.scanned { position: absolute; display: none; pointer-events: none; background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.scanline {
+  position: absolute; display: none; pointer-events: none; height: 3px; margin-top: -1.5px;
+  background: var(--accent); box-shadow: 0 0 12px var(--accent), 0 0 3px var(--accent);
+}
+.glass.busy .scanned, .glass.busy .scanline { display: block; }
+.glass.starting .scanline { animation: blink 1s ease-in-out infinite alternate; }
+.glass.finishing .scanline { opacity: .35; transition: opacity .4s; }
+@keyframes blink { to { opacity: .25; } }
+.area { display: flex; justify-content: space-between; align-items: center; margin: 8px 0 14px; color: var(--muted); font-size: 12px; min-height: 26px; }
+
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+select, input[type=text] {
+  font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 8px; padding: 7px 9px; width: 100%;
+}
+button {
+  font: inherit; font-weight: 550; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+  border-radius: 8px; padding: 8px 12px; cursor: pointer; white-space: nowrap;
+}
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+button.primary:hover:not(:disabled) { filter: brightness(1.08); border-color: var(--accent); }
+button.danger { color: var(--danger); }
+button.link { border: 0; background: none; padding: 2px 4px; color: var(--accent); font-weight: 500; }
+.pname { margin-bottom: 12px; }
+.pname span { opacity: .7; }
+.actions { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; }
+.actions .big { padding: 12px; font-size: 15px; }
+#cancel { width: 100%; margin-top: 10px; display: none; }
+.busy-on #cancel { display: block; }
+.hint { color: var(--muted); font-size: 12px; margin: 12px 0 0; }
+kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; }
+
+section.pages { padding: 0; min-height: 300px; }
+.toolbar {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.toolbar .count { font-weight: 600; margin-right: 4px; }
+.toolbar .grow { flex: 1; }
+.toolbar input { width: 180px; }
+@media (max-width: 760px) { .toolbar input { width: 100%; } .toolbar .grow { display: none; } }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; padding: 14px; }
+.card {
+  position: relative; border: 2px solid transparent; border-radius: 10px; background: var(--bg);
+  cursor: pointer; transition: border-color .1s, transform .1s; outline: none;
+}
+.card:focus-visible { border-color: var(--muted); }
+.card.selected { border-color: var(--accent); }
+.card:active { transform: scale(.985); }
+.thumb { aspect-ratio: 1; display: grid; place-items: center; padding: 10px; overflow: hidden; }
+.thumb img {
+  max-width: 100%; max-height: 100%; box-shadow: 0 1px 4px rgba(0,0,0,.18); background: #fff;
+  transition: transform .15s;
+}
+.card.r90 .thumb img, .card.r270 .thumb img { max-width: 72%; max-height: 100%; }
+.badge {
+  position: absolute; top: 8px; left: 8px; min-width: 28px; height: 28px; border-radius: 14px; padding: 0 8px;
+  display: grid; place-items: center; background: var(--accent); color: var(--accent-ink);
+  font-weight: 700; font-size: 14px; box-shadow: 0 2px 6px rgba(0,0,0,.25); transform: scale(0);
+  transition: transform .12s;
+}
+.card.selected .badge { transform: scale(1); }
+.meta { display: grid; gap: 4px; padding: 0 6px 6px 10px; }
+.meta .info { font-size: 12px; color: var(--muted); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meta .title {
+  font: 600 13px/1.3 inherit; font-family: inherit; color: var(--ink); background: none; border: 1px solid transparent;
+  border-radius: 6px; padding: 2px 4px; margin: 0 0 0 -5px; width: calc(100% + 5px); text-overflow: ellipsis;
+}
+.meta .title::placeholder { color: var(--ink); opacity: 1; }
+.meta .title:hover { border-color: var(--line); }
+.meta .title:focus { border-color: var(--accent); background: var(--panel); outline: none; cursor: text; }
+.tools { display: flex; gap: 2px; margin-left: -5px; }
+.tools .del { margin-left: auto; }
+.tools .del:hover { background: var(--danger); color: #fff; }
+.tools button, .tools a {
+  border: 0; background: none; padding: 5px; border-radius: 6px; color: var(--muted); display: grid; place-items: center;
+  cursor: pointer; text-decoration: none; font: 600 10px/1 ui-sans-serif, sans-serif;
+}
+.tools button:hover, .tools a:hover { background: var(--line); color: var(--ink); }
+.tools svg { width: 16px; height: 16px; }
+.card.pending { cursor: default; display: grid; place-items: center; aspect-ratio: auto; border: 2px dashed var(--line); color: var(--muted); }
+.card.pending .thumb { width: 100%; }
+.spinner { width: 26px; height: 26px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.nopages { padding: 60px 20px; text-align: center; color: var(--muted); }
+
+#toast {
+  position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%) translateY(120px);
+  background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 10px; max-width: calc(100% - 32px);
+  transition: transform .2s; z-index: 10; box-shadow: 0 6px 24px rgba(0,0,0,.25);
+}
+#toast.show { transform: translateX(-50%) translateY(0); }
+#toast.err { background: var(--danger); color: #fff; }
+#toast { display: flex; align-items: center; gap: 14px; }
+#toast button { background: none; border: 0; padding: 0; color: var(--accent); font-weight: 700; }
+#toast.err button { color: #fff; text-decoration: underline; }
+
+#lightbox {
+  position: fixed; inset: 0; background: rgba(0,0,0,.85); display: none; place-items: center; z-index: 20; cursor: zoom-out; padding: 16px;
+}
+#lightbox.show { display: grid; }
+#lightbox img { max-width: 100%; max-height: calc(100vh - 32px); background: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="9" rx="2"/><path d="M7 11V4h10v7M7 16h6"/></svg>
+  <h1>LAN Scanner</h1>
+  <div class="status"><span class="dot" id="dot"></span><span id="statusText">Connecting…</span></div>
+</header>
+
+<main id="app">
+  <aside class="panel">
+    <div class="glass" id="glass">
+      <img id="pv" alt="Preview of the scanner glass">
+      <div class="empty">Put a document on the glass and press <b>&nbsp;Preview&nbsp;</b> to see it here.<br>Drag on the preview to scan only part of the glass.</div>
+      <div class="sel" id="sel"></div>
+      <div class="scanned" id="scanned"></div>
+      <div class="scanline" id="scanline"></div>
+    </div>
+    <div class="area"><span id="areaText">Area: full glass</span><button class="link" id="fullArea" hidden>Full glass</button></div>
+    <div class="row">
+      <label>Resolution
+        <select id="res"></select>
+      </label>
+      <label>Mode
+        <select id="mode"></select>
+      </label>
+    </div>
+    <label class="pname"><div>Page name <span>(optional)</span></div>
+      <input type="text" id="pageName" placeholder="e.g. Fullmakt p. 1" maxlength="120" spellcheck="false">
+    </label>
+    <div class="actions">
+      <button id="previewBtn" class="big">Preview</button>
+      <button id="scanBtn" class="primary big">Scan page</button>
+    </div>
+    <button id="cancel" class="danger">Cancel scan</button>
+    <p class="hint"><kbd>S</kbd> scan page · <kbd>P</kbd> preview · <kbd>Esc</kbd> clear selection</p>
+  </aside>
+
+  <section class="panel pages">
+    <div class="toolbar">
+      <span class="count" id="count">0 pages</span>
+      <button id="selAll">Select all</button>
+      <button id="selNone">Clear selection</button>
+      <span class="grow"></span>
+      <input type="text" id="name" placeholder="File name" aria-label="PDF file name" spellcheck="false">
+      <button id="pdfBtn" class="primary">Download PDF</button>
+      <button id="delSel" class="danger">Delete</button>
+    </div>
+    <div class="grid" id="grid"></div>
+    <div class="nopages" id="nopages">No pages yet. Scan a page and it shows up here.<br>Click pages to select them. The order you click is the page order in the PDF.</div>
+  </section>
+</main>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="lightbox"><img alt=""></div>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("scan." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("scan." + k, JSON.stringify(v)); } catch {} },
+};
+
+const S = {
+  pages: [], selected: [], area: null, glass: [216, 297],
+  busy: false, localBusy: null, reachable: null, remote: null,
+};
+
+// Icon paths adapted from Lucide (https://lucide.dev), ISC License.
+const ICON = {
+  rot: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>',
+  zoom: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>',
+  del: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>',
+};
+
+// ------------------------------------------------------------------ api
+async function api(path, opts = {}) {
+  const r = await fetch(path, {
+    method: opts.method || (opts.body ? "POST" : "GET"),
+    headers: opts.body ? { "Content-Type": "application/json" } : undefined,
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+let toastTimer;
+function toast(msg, err, action) {
+  const t = $("#toast"), span = document.createElement("span");
+  span.textContent = msg; t.replaceChildren(span);
+  if (action) {
+    const b = document.createElement("button");
+    b.textContent = action.label;
+    b.onclick = () => { t.className = ""; action.fn(); };
+    t.append(b);
+  }
+  t.className = "show" + (err ? " err" : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.className = err ? "err" : ""), action ? 6000 : err ? 5000 : 2200);
+}
+
+// ------------------------------------------------------------------ status
+let tick;
+function renderStatus() {
+  const dot = $("#dot"), txt = $("#statusText");
+  const busy = S.localBusy || (S.remote && S.remote.busy ? S.remote.kind : null);
+  S.busy = !!busy;
+  document.body.classList.toggle("busy-on", !!S.localBusy);
+  $("#glass").classList.toggle("busy", S.busy);
+  $("#scanBtn").disabled = $("#previewBtn").disabled = S.busy;
+  if (busy) {
+    const secs = S.localBusy ? Math.round((Date.now() - S.busyStart) / 1000) : Math.round(S.remote.elapsed || 0);
+    dot.className = "dot busy";
+    const r = S.remote && S.remote.busy ? S.remote : null;
+    const pct = r && r.phase === "scanning" ? " " + Math.round(r.progress * 100) + "%" : r && r.phase === "starting" ? " (warming up)" : "";
+    txt.textContent = (busy === "preview" ? "Previewing" : "Scanning") + "…" + pct + " · " + secs + "s" + (S.localBusy ? "" : " (another device)");
+  } else if (S.reachable === false) {
+    dot.className = "dot bad"; txt.textContent = "Scanner offline";
+  } else if (S.reachable) {
+    dot.className = "dot ok"; txt.textContent = "Ready";
+  }
+}
+async function pollStatus() {
+  try {
+    const s = await api("/api/status");
+    const wasRemoteBusy = S.remote && S.remote.busy;
+    S.remote = s; S.reachable = s.reachable;
+    if (s.busy) scanSample(s);
+    if (wasRemoteBusy && !s.busy && !S.localBusy) loadPages();
+  } catch { S.reachable = false; }
+  renderStatus();
+  clearTimeout(tick);
+  tick = setTimeout(pollStatus, S.localBusy || (S.remote && S.remote.busy) ? 350 : 8000);
+}
+
+// Real progress arrives in bands (e.g. 128 lines every ~1.2 s). Between bands the line
+// glides on at the measured rate, but never past the end of the band in flight.
+const SC = { p: 0, t: 0, rate: 0, band: 0, raf: 0 };
+function scanSample(s) {
+  const now = performance.now();
+  if (s.progress > SC.p) {
+    if (SC.t && SC.p > 0) SC.rate = 0.6 * ((s.progress - SC.p) / (now - SC.t)) + 0.4 * (SC.rate || 0);
+    SC.p = s.progress; SC.t = now;
+  }
+  SC.band = s.band || 0.05; SC.phase = s.phase; SC.area = s.area;
+  if (!SC.raf) SC.raf = requestAnimationFrame(tickScan);
+}
+function tickScan() {
+  SC.raf = 0;
+  if (!S.busy) { Object.assign(SC, { p: 0, t: 0, rate: 0 }); glass.classList.remove("starting", "finishing"); return; }
+  const [W, H] = S.glass, a = SC.area || { l: 0, t: 0, w: W, h: H };
+  let pos = SC.p;
+  if (SC.phase === "scanning" && SC.rate && SC.p < 1) pos = Math.min(SC.p + SC.rate * (performance.now() - SC.t), SC.p + SC.band, 1);
+  glass.classList.toggle("starting", SC.phase === "starting");
+  glass.classList.toggle("finishing", SC.p >= 1);
+  const left = a.l / W * 100 + "%", width = a.w / W * 100 + "%", top = a.t / H * 100;
+  const y = (a.t + pos * a.h) / H * 100;
+  Object.assign($("#scanline").style, { left, width, top: y + "%" });
+  Object.assign($("#scanned").style, { left, width, top: top + "%", height: y - top + "%" });
+  SC.raf = requestAnimationFrame(tickScan);
+}
+setInterval(() => { if (S.localBusy) renderStatus(); }, 500);
+
+// ------------------------------------------------------------------ preview + area
+const glass = $("#glass"), sel = $("#sel");
+function renderArea() {
+  const a = S.area;
+  if (!a) { sel.style.display = "none"; $("#areaText").textContent = "Area: full glass"; $("#fullArea").hidden = true; return; }
+  const [W, H] = S.glass;
+  Object.assign(sel.style, { display: "block", left: a.l / W * 100 + "%", top: a.t / H * 100 + "%", width: a.w / W * 100 + "%", height: a.h / H * 100 + "%" });
+  $("#areaText").textContent = `Area: ${Math.round(a.w)} × ${Math.round(a.h)} mm`;
+  $("#fullArea").hidden = false;
+}
+let drag = null;
+function frac(e) {
+  const r = glass.getBoundingClientRect();
+  return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))];
+}
+glass.addEventListener("pointerdown", (e) => {
+  if (!glass.classList.contains("has")) return;
+  glass.setPointerCapture(e.pointerId); drag = frac(e);
+});
+glass.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  const [x, y] = frac(e), [W, H] = S.glass;
+  const l = Math.min(drag[0], x), t = Math.min(drag[1], y);
+  S.area = { l: l * W, t: t * H, w: Math.abs(x - drag[0]) * W, h: Math.abs(y - drag[1]) * H };
+  renderArea();
+});
+glass.addEventListener("pointerup", () => {
+  drag = null;
+  if (S.area && (S.area.w < 15 || S.area.h < 15)) S.area = null;
+  renderArea();
+});
+$("#fullArea").onclick = () => { S.area = null; renderArea(); };
+
+async function doPreview() {
+  if (S.busy) return;
+  start("preview");
+  try {
+    const r = await api("/api/preview", { body: {} });
+    const img = $("#pv");
+    img.onload = () => glass.classList.add("has");
+    img.src = r.url;
+  } catch (e) { toast(e.message, true); }
+  finally { stop(); }
+}
+
+// ------------------------------------------------------------------ scan
+function start(kind) {
+  S.localBusy = kind; S.busyStart = Date.now();
+  Object.assign(SC, { p: 0, t: 0, rate: 0, phase: "starting", area: kind === "page" && S.area ? S.area : null });
+  renderStatus(); scanSample({ progress: 0, phase: "starting", area: SC.area });
+  setTimeout(pollStatus, 150);
+}
+function stop() { S.localBusy = null; renderStatus(); pollStatus(); }
+
+async function doScan() {
+  if (S.busy) return;
+  start("page");
+  const pending = document.createElement("div");
+  pending.className = "card pending";
+  pending.innerHTML = '<div class="thumb"><div class="spinner"></div></div><div class="meta"><div class="info">Scanning…</div></div>';
+  $("#grid").append(pending); $("#nopages").style.display = "none";
+  pending.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  try {
+    const page = await api("/api/scan", { body: { resolution: +$("#res").value, mode: $("#mode").value, area: S.area, name: $("#pageName").value } });
+    $("#pageName").value = "";
+    S.pages.push(page);
+    toast("Page " + S.pages.length + " scanned");
+  } catch (e) { toast(e.message, true); }
+  finally { pending.remove(); renderPages(); stop(); }
+}
+$("#scanBtn").onclick = doScan;
+$("#pageName").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); doScan(); } });
+$("#previewBtn").onclick = doPreview;
+$("#cancel").onclick = () => api("/api/cancel", { body: {} }).catch(() => {});
+
+// ------------------------------------------------------------------ pages
+async function loadPages() {
+  try {
+    const pend = pendingDel ? pendingDel.ids : [];
+    S.pages = (await api("/api/pages")).filter((p) => !pend.includes(p.id));
+    const ids = new Set(S.pages.map((p) => p.id));
+    S.selected = S.selected.filter((id) => ids.has(id));
+    renderPages();
+  } catch (e) { toast(e.message, true); }
+}
+
+function fmtTime(ts) {
+  const d = new Date(ts * 1000), now = new Date();
+  const t = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return d.toDateString() === now.toDateString() ? t : d.toLocaleDateString([], { day: "numeric", month: "short" }) + " " + t;
+}
+
+function renderPages() {
+  const grid = $("#grid");
+  const pending = grid.querySelector(".pending");
+  const existing = new Map([...grid.querySelectorAll(".card[data-id]")].map((c) => [c.dataset.id, c]));
+  const frag = document.createDocumentFragment();
+  S.pages.forEach((p, i) => {
+    let c = existing.get(p.id);
+    if (!c) {
+      c = document.createElement("div");
+      c.className = "card"; c.dataset.id = p.id; c.tabIndex = 0;
+      c.innerHTML = `<div class="badge"></div>
+        <div class="thumb"><img loading="lazy" decoding="async" alt="" src="/pages/${p.id}.thumb.jpg"></div>
+        <div class="meta"><input class="title" maxlength="120" spellcheck="false" title="Click to name this page" aria-label="Page name"><div class="info"></div>
+          <div class="tools">
+            <button data-act="rot" title="Rotate">${ICON.rot}</button>
+            <button data-act="zoom" title="View full size">${ICON.zoom}</button>
+            <a href="/pages/${p.id}.jpg?dl" title="Download JPG" download>JPG</a>
+            <a data-pdf href="#" title="Download as PDF" download>PDF</a>
+            <button data-act="del" class="del" title="Delete">${ICON.del}</button>
+          </div></div>`;
+    }
+    existing.delete(p.id);
+    const rot = p.rot || 0, n = S.selected.indexOf(p.id);
+    c.classList.toggle("selected", n >= 0);
+    c.classList.toggle("r90", rot === 90); c.classList.toggle("r270", rot === 270);
+    c.querySelector(".badge").textContent = n >= 0 ? n + 1 : "";
+    c.querySelector(".thumb img").style.transform = rot ? `rotate(${rot}deg)` : "";
+    const title = c.querySelector(".title");
+    title.placeholder = "Page " + (i + 1);
+    if (document.activeElement !== title) title.value = p.name || "";
+    c.querySelector(".info").textContent = `${fmtTime(p.created)} · ${p.res} dpi`;
+    c.querySelector("[data-pdf]").href = `/api/pdf?ids=${p.id}&name=${encodeURIComponent(p.name || "scan-" + p.id)}`;
+    frag.append(c);
+  });
+  existing.forEach((c) => c.remove());
+  grid.replaceChildren(frag);
+  if (pending) grid.append(pending);
+  $("#nopages").style.display = S.pages.length || pending ? "none" : "";
+  const k = S.selected.length;
+  $("#count").textContent = S.pages.length + (S.pages.length === 1 ? " page" : " pages") + (k ? ` · ${k} selected` : "");
+  $("#pdfBtn").textContent = k ? `Download PDF (${k})` : "Download PDF (all)";
+  $("#pdfBtn").disabled = !S.pages.length;
+  $("#delSel").disabled = !k;
+  $("#selNone").disabled = !k;
+  $("#selAll").disabled = !S.pages.length || k === S.pages.length;
+}
+
+function toggle(id) {
+  const i = S.selected.indexOf(id);
+  if (i >= 0) S.selected.splice(i, 1); else S.selected.push(id);
+  renderPages();
+}
+
+// Delete is instant in the UI and committed to the server after 6 s, so it can be undone.
+let pendingDel = null;
+function commitDelete(beacon) {
+  if (!pendingDel) return;
+  const { ids, timer } = pendingDel;
+  clearTimeout(timer); pendingDel = null;
+  if (beacon) navigator.sendBeacon("/api/pages/delete", new Blob([JSON.stringify({ ids })], { type: "application/json" }));
+  else api("/api/pages/delete", { body: { ids } }).catch((e) => { toast(e.message, true); loadPages(); });
+}
+function del(ids) {
+  if (!ids.length) return;
+  commitDelete();
+  const removed = S.pages.filter((p) => ids.includes(p.id));
+  const sel = [...S.selected];
+  S.pages = S.pages.filter((p) => !ids.includes(p.id));
+  S.selected = S.selected.filter((id) => !ids.includes(id));
+  renderPages();
+  pendingDel = { ids, timer: setTimeout(() => commitDelete(), 6000) };
+  toast(ids.length === 1 ? "Page deleted" : ids.length + " pages deleted", false, {
+    label: "Undo",
+    fn: () => {
+      if (!pendingDel || pendingDel.ids !== ids) return;
+      clearTimeout(pendingDel.timer); pendingDel = null;
+      S.pages = [...S.pages, ...removed].sort((a, b) => (a.id < b.id ? -1 : 1));
+      S.selected = sel.filter((id) => S.pages.some((p) => p.id === id));
+      renderPages();
+    },
+  });
+}
+addEventListener("pagehide", () => commitDelete(true));
+
+$("#grid").addEventListener("click", async (e) => {
+  const card = e.target.closest(".card[data-id]");
+  if (!card) return;
+  const id = card.dataset.id;
+  const btn = e.target.closest("[data-act]");
+  if (e.target.closest("a, .title")) return;
+  if (!btn) return toggle(id);
+  const act = btn.dataset.act;
+  if (act === "rot") {
+    try {
+      const p = await api(`/api/pages/${id}/rotate`, { body: { deg: 90 } });
+      S.pages = S.pages.map((x) => (x.id === id ? p : x)); renderPages();
+    } catch (err) { toast(err.message, true); }
+  } else if (act === "zoom") {
+    const p = S.pages.find((x) => x.id === id), lb = $("#lightbox"), img = lb.querySelector("img");
+    img.src = `/pages/${id}.jpg`; img.style.transform = p.rot ? `rotate(${p.rot}deg)` : "";
+    lb.classList.add("show");
+  } else if (act === "del") {
+    del([id]);
+  }
+});
+$("#grid").addEventListener("keydown", (e) => {
+  const card = e.target.closest(".card[data-id]");
+  if (card && (e.key === "Enter" || e.key === " ") && e.target === card) { e.preventDefault(); toggle(card.dataset.id); }
+});
+async function saveName(input) {
+  const id = input.closest(".card").dataset.id, p = S.pages.find((x) => x.id === id);
+  const name = input.value.replace(/\s+/g, " ").trim();
+  if (!p || name === (p.name || "")) return;
+  try {
+    const np = await api(`/api/pages/${id}/name`, { body: { name } });
+    S.pages = S.pages.map((x) => (x.id === id ? np : x)); renderPages();
+  } catch (e) { toast(e.message, true); }
+}
+$("#grid").addEventListener("focusout", (e) => { if (e.target.matches(".title")) saveName(e.target); });
+$("#grid").addEventListener("keydown", (e) => {
+  if (!e.target.matches(".title")) return;
+  if (e.key === "Enter") e.target.blur();
+  if (e.key === "Escape") { const p = S.pages.find((x) => x.id === e.target.closest(".card").dataset.id); e.target.value = (p && p.name) || ""; e.target.blur(); e.stopPropagation(); }
+});
+$("#lightbox").onclick = () => $("#lightbox").classList.remove("show");
+
+$("#selAll").onclick = () => {
+  S.pages.forEach((p) => { if (!S.selected.includes(p.id)) S.selected.push(p.id); });
+  renderPages();
+};
+$("#selNone").onclick = () => { S.selected = []; renderPages(); };
+$("#delSel").onclick = () => del([...S.selected]);
+
+$("#pdfBtn").onclick = () => {
+  const ids = S.selected.length ? S.selected : S.pages.map((p) => p.id);
+  const name = $("#name").value.trim();
+  store.set("name", name);
+  const a = document.createElement("a");
+  a.href = `/api/pdf?ids=${ids.join(",")}` + (name ? `&name=${encodeURIComponent(name)}` : "");
+  a.download = ""; document.body.append(a); a.click(); a.remove();
+};
+
+// ------------------------------------------------------------------ keys
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input, select, textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "s" || e.key === "S") { e.preventDefault(); doScan(); }
+  else if (e.key === "p" || e.key === "P") { e.preventDefault(); doPreview(); }
+  else if (e.key === "Escape") { $("#lightbox").classList.remove("show"); S.selected = []; renderPages(); }
+});
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { loadPages(); pollStatus(); } });
+
+// ------------------------------------------------------------------ init
+(async function init() {
+  const res = $("#res"), mode = $("#mode");
+  [75, 100, 150, 200, 300, 600].forEach((r) => res.add(new Option(r + " dpi", r)));
+  [["Color", "Color"], ["Gray", "Grayscale"]].forEach(([v, t]) => mode.add(new Option(t, v)));
+  res.value = store.get("res", 300); mode.value = store.get("mode", "Color");
+  res.onchange = () => store.set("res", +res.value);
+  mode.onchange = () => store.set("mode", mode.value);
+  $("#name").value = store.get("name", "");
+  // show the last preview if one exists on the server
+  const img = $("#pv");
+  img.onload = () => glass.classList.add("has");
+  img.src = "/preview.jpg?t=" + Date.now();
+  renderArea();
+  await Promise.all([loadPages(), pollStatus()]);
+  if (S.remote && S.remote.glass) S.glass = S.remote.glass;
+})();
+</script>
+</body>
+</html>
